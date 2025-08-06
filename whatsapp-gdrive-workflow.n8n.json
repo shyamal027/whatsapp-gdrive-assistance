@@ -1,0 +1,166 @@
+{
+  "name": "WhatsApp GDrive Assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "webhook/whatsapp",
+        "method": "POST",
+        "responseMode": "onReceived"
+      },
+      "id": "1",
+      "name": "Incoming WhatsApp",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = $json.body || $json.Body || '';\nconst parts = body.trim().split(\" \");\nreturn [{\n  command: parts[0].toUpperCase(),\n  args: parts.slice(1),\n  from: $json.From\n}];"
+      },
+      "id": "2",
+      "name": "Parse Command",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.command}}",
+              "operation": "equals",
+              "value2": "LIST"
+            }
+          ]
+        }
+      },
+      "id": "3",
+      "name": "If Command is LIST",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "drive": "myDrive",
+        "query": "name contains '{{ $json.args[0] }}' and trashed = false"
+      },
+      "id": "4",
+      "name": "List Folder Files",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 1,
+      "position": [1000, 300],
+      "credentials": {
+        "googleApi": {
+          "id": "your-google-credential-id",
+          "name": "Google Drive OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{\n  body: '📁 Files:\\n' + items.map(i => i.json.name).join(\"\\n\"),\n  to: $json.from\n}];"
+      },
+      "id": "5",
+      "name": "Format WhatsApp Reply",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://api.twilio.com/2010-04-01/Accounts/{{ $env.TWILIO_ACCOUNT_SID }}/Messages.json",
+        "authentication": "basicAuth",
+        "queryParametersUi": {
+          "parameter": [
+            {
+              "name": "To",
+              "value": "={{$json.to}}"
+            },
+            {
+              "name": "From",
+              "value": "{{ $env.TWILIO_WHATSAPP_NUMBER }}"
+            },
+            {
+              "name": "Body",
+              "value": "={{$json.body}}"
+            }
+          ]
+        }
+      },
+      "id": "6",
+      "name": "Send WhatsApp Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1500, 300],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "your-twilio-credential-id",
+          "name": "Twilio Basic Auth"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Incoming WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Parse Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Command": {
+      "main": [
+        [
+          {
+            "node": "If Command is LIST",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Command is LIST": {
+      "main": [
+        [
+          {
+            "node": "List Folder Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Folder Files": {
+      "main": [
+        [
+          {
+            "node": "Format WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format WhatsApp Reply": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "tags": []
+}
